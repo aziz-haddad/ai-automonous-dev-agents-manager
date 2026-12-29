@@ -25,5 +25,7 @@ export const api = {
     request<{ run: Run }>('POST', '/api/runs', body),
   decide: (id: string, decision: Decision) =>
     request<{ run: Run }>('POST', `/api/runs/${id}/decision`, decision),
+  setShowcase: (id: string, showcase: boolean) =>
+    request<{ run: Run }>('POST', `/api/runs/${id}/showcase`, { showcase }),
   cancel: (id: string) => request<{ run: Run }>('POST', `/api/runs/${id}/cancel`),
 };

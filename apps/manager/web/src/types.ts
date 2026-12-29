@@ -35,6 +35,9 @@ export interface Run {
   costUsd: number;
   turns: number;
   review?: ReviewRequest;
+  showcase: boolean;
+  /** 'viewer' for showcase runs a public-demo visitor didn't start. */
+  access: 'owner' | 'viewer';
   createdAt: string;
   updatedAt: string;
 }
@@ -57,6 +60,9 @@ export interface Access {
 }
 
 export interface ServerInfo {
+  mode: 'demo' | 'private';
+  role: 'admin' | 'visitor';
+  limits?: { runsPerHour: number; maxRunMinutes: number; reviewTimeoutMinutes: number };
   defaults: { anthropic: boolean; github: boolean; jira: boolean; model: string };
   concurrency: { active: number; queued: number; max: number };
 }

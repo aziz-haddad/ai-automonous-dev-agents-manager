@@ -1,5 +1,6 @@
 import { PlusOutlined, RobotOutlined } from '@ant-design/icons';
 import {
+  Alert,
   App as AntApp,
   Badge,
   Button,
@@ -8,61 +9,70 @@ import {
   Drawer,
   Flex,
   Layout,
+  Modal,
   Row,
   Space,
   Statistic,
   Table,
+  Tag,
   Tooltip,
   Typography,
 } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
-import { api } from './api';
-import Login from './components/Login';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { api, UnauthorizedError } from './api';
+import Login, { LoginForm } from './components/Login';
 import NewRunForm from './components/NewRunForm';
 import RunDetail from './components/RunDetail';
 import StatusTag from './components/StatusTag';
 import type { Run, ServerInfo } from './types';
 import { useLiveRuns } from './useLiveRuns';
 
+/** Signing in or out changes who we are (admin or visitor), so start the page fresh. */
+const restart = () => window.location.reload();
+
 export default function App() {
-  const [signedIn, setSignedIn] = useState(true);
-  const { runs, unauthorized, reload, subscribe } = useLiveRuns(signedIn);
   const [info, setInfo] = useState<ServerInfo>();
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const [adminLogin, setAdminLogin] = useState(false);
   const [creating, setCreating] = useState<{ from?: Run } | null>(null);
   const [selectedId, setSelectedId] = useState<string>();
 
+  // /api/info runs first: in the public demo it also creates the visitor session cookie,
+  // which the live stream then uses.
+  const loadInfo = useCallback(async () => {
+    try {
+      setInfo(await api.info());
+    } catch (err) {
+      if (err instanceof UnauthorizedError) setNeedsLogin(true);
+    }
+  }, []);
   useEffect(() => {
-    if (unauthorized) setSignedIn(false);
+    void loadInfo();
+  }, [loadInfo]);
+
+  const { runs, unauthorized, subscribe } = useLiveRuns(Boolean(info));
+  useEffect(() => {
+    if (unauthorized) setNeedsLogin(true);
   }, [unauthorized]);
 
-  useEffect(() => {
-    if (signedIn) void api.info().then(setInfo, () => {});
-  }, [signedIn]);
-
   const counts = useMemo(() => {
-    const by = (s: Run['status'][]) => runs.filter((r) => s.includes(r.status)).length;
+    const own = runs.filter((r) => r.access === 'owner');
+    const by = (s: Run['status'][]) => own.filter((r) => s.includes(r.status)).length;
     return {
       running: by(['running']),
       queued: by(['queued']),
       review: by(['awaiting_approval']),
       done: by(['completed']),
       failed: by(['failed', 'rejected', 'cancelled']),
-      cost: runs.reduce((sum, r) => sum + r.costUsd, 0),
+      cost: own.reduce((sum, r) => sum + r.costUsd, 0),
     };
   }, [runs]);
 
-  const selected = runs.find((r) => r.id === selectedId);
+  if (needsLogin) return <Login onSignedIn={restart} />;
 
-  if (!signedIn) {
-    return (
-      <Login
-        onSignedIn={() => {
-          setSignedIn(true);
-          void reload();
-        }}
-      />
-    );
-  }
+  const demo = info?.mode === 'demo';
+  const admin = info?.role === 'admin';
+  const selected = runs.find((r) => r.id === selectedId);
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
@@ -73,19 +83,39 @@ export default function App() {
         </Typography.Title>
         {info && (
           <Typography.Text type="secondary">
-            {info.defaults.model} · {counts.running}/{info.concurrency.max} slots busy
+            {info.defaults.model} · {info.concurrency.active}/{info.concurrency.max} slots busy
           </Typography.Text>
         )}
-        <Button
-          onClick={() => {
-            void api.logout().finally(() => setSignedIn(false));
-          }}
-        >
-          Sign out
-        </Button>
+        {demo && !admin && (
+          <Button type="text" onClick={() => setAdminLogin(true)}>
+            Admin sign in
+          </Button>
+        )}
+        {admin && (
+          <Button onClick={() => void api.logout().finally(restart)}>
+            {demo ? 'Leave admin' : 'Sign out'}
+          </Button>
+        )}
       </Layout.Header>
       <Layout.Content style={{ padding: 24, maxWidth: 1400, width: '100%', margin: '0 auto' }}>
         <Flex vertical gap="large">
+          {demo && !admin && info?.limits && (
+            <Alert
+              type="info"
+              showIcon
+              title="Public demo"
+              description={
+                <>
+                  Start an agent on a GitHub repository you can push to, with your own Claude API
+                  key and GitHub token. Keys stay in server memory for that run only and are never
+                  stored. You see only your own runs, plus showcase runs (read-only) that show a
+                  finished example. Limits: one agent at a time, {info.limits.runsPerHour} per hour,{' '}
+                  {info.limits.maxRunMinutes} minutes per run.
+                </>
+              }
+            />
+          )}
+
           <Row gutter={[16, 16]}>
             {[
               { title: 'Running', value: counts.running },
@@ -104,7 +134,7 @@ export default function App() {
           </Row>
 
           <Card
-            title="Agents"
+            title={demo && !admin ? 'Your agents and showcase runs' : 'Agents'}
             extra={
               <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreating({})}>
                 New agent
@@ -126,7 +156,10 @@ export default function App() {
                   dataIndex: 'title',
                   render: (title: string, run) => (
                     <Space orientation="vertical" size={0}>
-                      <Typography.Text strong>{title}</Typography.Text>
+                      <Space size="small">
+                        <Typography.Text strong>{title}</Typography.Text>
+                        {run.showcase && <Tag color="purple">Showcase</Tag>}
+                      </Space>
                       <Typography.Text type="secondary">
                         {run.input.task.kind === 'jira' ? 'Jira' : 'Spec'} · {run.repo}
                       </Typography.Text>
@@ -138,7 +171,7 @@ export default function App() {
                   dataIndex: 'status',
                   width: 200,
                   render: (_: unknown, run) =>
-                    run.status === 'awaiting_approval' ? (
+                    run.status === 'awaiting_approval' && run.access === 'owner' ? (
                       <Badge dot>
                         <StatusTag status={run.status} />
                       </Badge>
@@ -213,6 +246,7 @@ export default function App() {
         {selected && (
           <RunDetail
             run={selected}
+            isAdmin={admin}
             subscribe={subscribe}
             onRunAgain={(run) => {
               setSelectedId(undefined);
@@ -221,6 +255,16 @@ export default function App() {
           />
         )}
       </Drawer>
+
+      <Modal
+        title="Admin sign in"
+        open={adminLogin}
+        onCancel={() => setAdminLogin(false)}
+        footer={null}
+        destroyOnHidden
+      >
+        <LoginForm onSignedIn={restart} />
+      </Modal>
     </Layout>
   );
 }

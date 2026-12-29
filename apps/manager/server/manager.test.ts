@@ -81,7 +81,7 @@ describe('manager API', () => {
     expect((await api('POST', '/api/runs', { repo: 'acme/web' })).status).toBe(400);
     const noKey = await api('POST', '/api/runs', { repo: 'acme/web', task: SPEC });
     expect(await noKey.json()).toEqual({
-      error: 'A Claude API key is required (the server has no default).',
+      error: 'A Claude API key is required.',
     });
     const noToken = await api('POST', '/api/runs', {
       repo: 'acme/web',
@@ -89,7 +89,7 @@ describe('manager API', () => {
       access: { anthropicApiKey: 'sk-ant-x' },
     });
     expect(await noToken.json()).toEqual({
-      error: 'A GitHub token is required (the server has no default).',
+      error: 'A GitHub token is required.',
     });
     const badRepo = await api('POST', '/api/runs', {
       repo: 'not a repo',

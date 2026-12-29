@@ -31,6 +31,17 @@ export interface RunManagerOptions {
   maxConcurrentRuns: number;
   workspaceRoot: string;
   keepWorkspaces?: boolean;
+  /** Stop a run that executes longer than this (public demo). Waiting for review doesn't count. */
+  maxRunMs?: number;
+  /** Cancel runs left waiting for review longer than this, so their keys leave memory. */
+  reviewTimeoutMs?: number;
+}
+
+export interface CreateOptions {
+  /** Visitor session id in the public demo. */
+  owner?: string;
+  /** Whether missing keys may fall back to the server's defaults (never for visitors). */
+  useDefaults?: boolean;
 }
 
 function initialTitle(input: RunInput): string {
@@ -53,16 +64,21 @@ export class RunManager extends EventEmitter<{ change: [ManagerEvent] }> {
     super();
   }
 
-  create(input: RunInput, credentials: RunCredentials = {}): RunRecord {
+  create(
+    input: RunInput,
+    credentials: RunCredentials = {},
+    { owner, useDefaults = true }: CreateOptions = {},
+  ): RunRecord {
     const repo = parseRepo(input.repo);
     const id = randomUUID();
-    this.opts.secrets.set(id, credentials);
+    this.opts.secrets.set(id, credentials, { useDefaults });
     const run = this.opts.store.insert({
       id,
       title: initialTitle(input),
       repo: `${repo.owner}/${repo.name}`,
       input,
       status: 'queued',
+      owner,
     });
     this.emit('change', { kind: 'run', run });
     this.enqueue(id, startWith(input));
@@ -86,6 +102,28 @@ export class RunManager extends EventEmitter<{ change: [ManagerEvent] }> {
     if (index >= 0) this.queue.splice(index, 1);
     this.active.get(id)?.abort();
     return this.finish(id, { status: 'cancelled', error: 'Cancelled by user' });
+  }
+
+  setShowcase(id: string, showcase: boolean): RunRecord {
+    this.require(id);
+    return this.patch(id, { showcase });
+  }
+
+  /** Cancels runs that have waited for review longer than `reviewTimeoutMs`. */
+  expireStaleReviews(now = Date.now()): number {
+    const timeout = this.opts.reviewTimeoutMs;
+    if (!timeout) return 0;
+    let expired = 0;
+    for (const run of this.opts.store.withStatus('awaiting_approval')) {
+      if (now - Date.parse(run.updatedAt) < timeout) continue;
+      this.addEvent(run.id, { type: 'error', message: 'Review timed out; the run was cancelled' });
+      this.finish(run.id, {
+        status: 'cancelled',
+        error: `No review decision within ${Math.round(timeout / 60_000)} minutes`,
+      });
+      expired++;
+    }
+    return expired;
   }
 
   /** On boot: resume runs that were executing or queued when the process stopped. */
@@ -146,6 +184,13 @@ export class RunManager extends EventEmitter<{ change: [ManagerEvent] }> {
   private async execute(id: string, payload: GraphInput, signal: AbortSignal): Promise<void> {
     const config = { configurable: { thread_id: id } };
     this.patch(id, { status: 'running' });
+    let timedOut = false;
+    const timer = this.opts.maxRunMs
+      ? setTimeout(() => {
+          timedOut = true;
+          this.active.get(id)?.abort();
+        }, this.opts.maxRunMs)
+      : undefined;
     try {
       const stream = await this.opts.graph.stream(payload, {
         ...config,
@@ -178,10 +223,20 @@ export class RunManager extends EventEmitter<{ change: [ManagerEvent] }> {
         error: values.error,
       });
     } catch (err) {
-      if (signal.aborted) return;
+      if (signal.aborted && !timedOut) return;
       const message = err instanceof Error ? err.message : String(err);
       this.addEvent(id, { type: 'error', message });
       this.finish(id, { status: 'failed', error: message });
+    } finally {
+      clearTimeout(timer);
+      if (timedOut) {
+        const minutes = Math.round((this.opts.maxRunMs ?? 0) / 60_000);
+        this.addEvent(id, {
+          type: 'error',
+          message: `Stopped: runs are limited to ${minutes} minutes`,
+        });
+        this.finish(id, { status: 'failed', error: `Time limit of ${minutes} minutes reached` });
+      }
     }
   }
 

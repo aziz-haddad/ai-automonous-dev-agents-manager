@@ -46,6 +46,8 @@ const manager = new RunManager({
   maxConcurrentRuns: config.maxConcurrentRuns,
   workspaceRoot,
   keepWorkspaces: config.keepWorkspaces,
+  maxRunMs: config.publicDemo && config.publicDemo.maxRunMinutes * 60_000,
+  reviewTimeoutMs: config.publicDemo && config.publicDemo.reviewTimeoutMinutes * 60_000,
 });
 
 const app = createApp({
@@ -53,6 +55,7 @@ const app = createApp({
   store,
   managerToken: config.managerToken,
   secureCookies: config.production,
+  publicDemo: config.publicDemo,
   defaults: {
     anthropic: Boolean(
       defaults.anthropicApiKey ||
@@ -77,6 +80,7 @@ app.get('*', async (c) => {
 });
 
 manager.recover();
+if (config.publicDemo) setInterval(() => manager.expireStaleReviews(), 60_000).unref();
 serve({ fetch: app.fetch, port: config.port }, ({ port }) => {
   console.log(
     `Dev agents manager on http://localhost:${port} (max ${config.maxConcurrentRuns} concurrent runs)`,

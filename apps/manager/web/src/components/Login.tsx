@@ -3,7 +3,8 @@ import { Button, Card, Flex, Form, Input, Typography } from 'antd';
 import { useState } from 'react';
 import { api } from '../api';
 
-export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
+/** The manager-token form: the whole sign-in page in private mode, a modal in the public demo. */
+export function LoginForm({ onSignedIn }: { onSignedIn: () => void }) {
   const [error, setError] = useState<string>();
   const [loading, setLoading] = useState(false);
 
@@ -21,6 +22,25 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
   }
 
   return (
+    <Form layout="vertical" onFinish={submit}>
+      <Form.Item
+        name="token"
+        label="Manager token"
+        validateStatus={error ? 'error' : undefined}
+        help={error}
+        rules={[{ required: true, message: 'Enter the MANAGER_TOKEN' }]}
+      >
+        <Input.Password autoFocus />
+      </Form.Item>
+      <Button type="primary" htmlType="submit" block loading={loading}>
+        Sign in
+      </Button>
+    </Form>
+  );
+}
+
+export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
+  return (
     <Flex
       component="main"
       align="center"
@@ -34,20 +54,7 @@ export default function Login({ onSignedIn }: { onSignedIn: () => void }) {
             Dev Agents Manager
           </Typography.Title>
         </Flex>
-        <Form layout="vertical" onFinish={submit}>
-          <Form.Item
-            name="token"
-            label="Manager token"
-            validateStatus={error ? 'error' : undefined}
-            help={error}
-            rules={[{ required: true, message: 'Enter the MANAGER_TOKEN' }]}
-          >
-            <Input.Password autoFocus />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={loading}>
-            Sign in
-          </Button>
-        </Form>
+        <LoginForm onSignedIn={onSignedIn} />
       </Card>
     </Flex>
   );

@@ -1,6 +1,6 @@
 # AI Autonomous Dev Agents Manager
 
-**Live tool:** https://ai-dev-agents-manager.fly.dev (sign in with the manager token)
+**Live tool:** https://ai-dev-agents-manager.fly.dev (public demo: no sign-in, bring your own keys)
 
 A web app for running autonomous coding agents. Each agent takes a task (a Jira issue or a
 text spec) for a GitHub repository, works on it with Claude Code inside that repository, runs
@@ -22,6 +22,22 @@ the repository's checks, and opens a pull request.
   Claude's summary, then approve, request changes (sent back to Claude) or reject.
 - **Keeps history.** Runs and their logs are stored in SQLite. A run interrupted by a restart
   continues from its last completed step.
+
+## Public demo
+
+The live tool is open to anyone:
+
+- **Your own runs only.** Each browser gets an anonymous session and sees only the agents it
+  started. Approve, reject and cancel are checked against that session on the server.
+- **Showcase runs.** Runs the owner marks as showcase are visible to every visitor, read-only,
+  so you can explore a finished run (steps, Claude's log, checks, PR) without entering keys.
+- **Your own keys.** Visitor runs never use the server's keys. Your keys stay in memory for that
+  run and are dropped when it ends.
+- **Limits.** One agent at a time per visitor, 3 runs per hour, 30 minutes per run, a $5 Claude
+  budget per session, and runs waiting for review are cancelled after an hour.
+
+The owner signs in with `MANAGER_TOKEN` (_Admin sign in_) to see all runs and choose showcase
+runs. Set `PUBLIC_DEMO=false` to make the whole app private again.
 
 ## How it works
 

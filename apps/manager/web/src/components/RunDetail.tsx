@@ -8,6 +8,7 @@ import {
   Input,
   Space,
   Steps,
+  Switch,
   Tag,
   Typography,
 } from 'antd';
@@ -38,10 +39,12 @@ function stepStatus(run: Run): 'process' | 'finish' | 'error' | 'wait' {
 
 export default function RunDetail({
   run,
+  isAdmin = false,
   subscribe,
   onRunAgain,
 }: {
   run: Run;
+  isAdmin?: boolean;
   subscribe: (listener: (event: RunEvent) => void) => () => void;
   onRunAgain: (run: Run) => void;
 }) {
@@ -88,6 +91,8 @@ export default function RunDetail({
   const current = Math.max(0, PHASES.indexOf(run.phase ?? 'ingest'));
   const active =
     run.status === 'running' || run.status === 'queued' || run.status === 'awaiting_approval';
+  // Showcase runs are read-only for visitors; the server enforces this too.
+  const canAct = run.access === 'owner';
 
   return (
     <Flex vertical gap="large">
@@ -142,55 +147,88 @@ export default function RunDetail({
               <Typography.Paragraph className={styles.summary}>
                 {run.review.summary}
               </Typography.Paragraph>
-              <Input.TextArea
-                rows={3}
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                placeholder="Optional feedback. Required to request changes."
-                aria-label="Review feedback"
-              />
-              <Space wrap>
-                <Button
-                  type="primary"
-                  loading={busy}
-                  onClick={() =>
-                    act(() => api.decide(run.id, { action: 'approve' }), 'Approved: pushing')
-                  }
-                >
-                  Approve &amp; open PR
-                </Button>
-                <Button
-                  loading={busy}
-                  disabled={comment.trim().length < 3}
-                  onClick={() =>
-                    act(
-                      () => api.decide(run.id, { action: 'revise', comment }),
-                      'Sent back to Claude',
-                    )
-                  }
-                >
-                  Request changes
-                </Button>
-                <Button
-                  danger
-                  loading={busy}
-                  onClick={() =>
-                    act(
-                      () => api.decide(run.id, { action: 'reject', comment: comment || undefined }),
-                      'Rejected',
-                    )
-                  }
-                >
-                  Reject
-                </Button>
-              </Space>
+              {!canAct && (
+                <Typography.Text type="secondary">
+                  Read-only showcase run: only its owner can review it.
+                </Typography.Text>
+              )}
+              {canAct && (
+                <>
+                  <Input.TextArea
+                    rows={3}
+                    value={comment}
+                    onChange={(e) => setComment(e.target.value)}
+                    placeholder="Optional feedback. Required to request changes."
+                    aria-label="Review feedback"
+                  />
+                  <Space wrap>
+                    <Button
+                      type="primary"
+                      loading={busy}
+                      onClick={() =>
+                        act(() => api.decide(run.id, { action: 'approve' }), 'Approved: pushing')
+                      }
+                    >
+                      Approve &amp; open PR
+                    </Button>
+                    <Button
+                      loading={busy}
+                      disabled={comment.trim().length < 3}
+                      onClick={() =>
+                        act(
+                          () => api.decide(run.id, { action: 'revise', comment }),
+                          'Sent back to Claude',
+                        )
+                      }
+                    >
+                      Request changes
+                    </Button>
+                    <Button
+                      danger
+                      loading={busy}
+                      onClick={() =>
+                        act(
+                          () =>
+                            api.decide(run.id, { action: 'reject', comment: comment || undefined }),
+                          'Rejected',
+                        )
+                      }
+                    >
+                      Reject
+                    </Button>
+                  </Space>
+                </>
+              )}
             </Flex>
           }
         />
       )}
 
-      <Space>
-        {active && (
+      {run.showcase && !canAct && (
+        <Alert
+          type="info"
+          showIcon
+          title="Showcase run: a finished example you can explore (read-only)."
+        />
+      )}
+
+      <Space wrap>
+        {isAdmin && (
+          <Space size="small">
+            <Switch
+              checked={run.showcase}
+              onChange={(showcase) =>
+                act(
+                  () => api.setShowcase(run.id, showcase),
+                  showcase ? 'Now visible to all visitors' : 'Hidden from visitors',
+                )
+              }
+              aria-label="Show as showcase"
+            />
+            <Typography.Text>Showcase to visitors</Typography.Text>
+          </Space>
+        )}
+        {active && canAct && (
           <Button danger onClick={() => act(() => api.cancel(run.id), 'Cancelled')} loading={busy}>
             Cancel run
           </Button>

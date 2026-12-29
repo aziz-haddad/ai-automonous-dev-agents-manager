@@ -14,6 +14,10 @@ export interface RunRecord {
   costUsd: number;
   turns: number;
   review?: ReviewRequest;
+  /** Visitor session that started the run (public demo); undefined for admin runs. */
+  owner?: string;
+  /** Visible read-only to every visitor of the public demo. */
+  showcase: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -37,6 +41,8 @@ interface RunRow {
   cost_usd: number;
   turns: number;
   review: string | null;
+  owner: string | null;
+  showcase: number;
   created_at: string;
   updated_at: string;
 }
@@ -61,6 +67,7 @@ const COLUMNS: Record<string, keyof RunRow> = {
   costUsd: 'cost_usd',
   turns: 'turns',
   review: 'review',
+  showcase: 'showcase',
 };
 
 function toRecord(row: RunRow): RunRecord {
@@ -77,6 +84,8 @@ function toRecord(row: RunRow): RunRecord {
     costUsd: row.cost_usd,
     turns: row.turns,
     review: row.review ? (JSON.parse(row.review) as ReviewRequest) : undefined,
+    owner: row.owner ?? undefined,
+    showcase: row.showcase === 1,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -117,16 +126,35 @@ export class RunStore {
       );
       CREATE INDEX IF NOT EXISTS events_run ON events(run_id, id);
     `);
+    // Columns added for the public demo; older databases get them on boot.
+    const columns = (this.db.prepare('PRAGMA table_info(runs)').all() as { name: string }[]).map(
+      (c) => c.name,
+    );
+    if (!columns.includes('owner')) this.db.exec('ALTER TABLE runs ADD COLUMN owner TEXT');
+    if (!columns.includes('showcase')) {
+      this.db.exec('ALTER TABLE runs ADD COLUMN showcase INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
-  insert(run: Pick<RunRecord, 'id' | 'title' | 'repo' | 'input' | 'status'>): RunRecord {
+  insert(
+    run: Pick<RunRecord, 'id' | 'title' | 'repo' | 'input' | 'status'> & { owner?: string },
+  ): RunRecord {
     const now = new Date().toISOString();
     this.db
       .prepare(
-        `INSERT INTO runs (id, title, repo, input, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO runs (id, title, repo, input, status, owner, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(run.id, run.title, run.repo, JSON.stringify(run.input), run.status, now, now);
+      .run(
+        run.id,
+        run.title,
+        run.repo,
+        JSON.stringify(run.input),
+        run.status,
+        run.owner ?? null,
+        now,
+        now,
+      );
     return this.get(run.id) as RunRecord;
   }
 
@@ -140,7 +168,9 @@ export class RunStore {
       const column = COLUMNS[key];
       if (!column) continue;
       sets.push(`${column} = ?`);
-      values.push(key === 'review' ? (value ? JSON.stringify(value) : null) : (value ?? null));
+      if (key === 'review') values.push(value ? JSON.stringify(value) : null);
+      else if (key === 'showcase') values.push(value ? 1 : 0);
+      else values.push(value ?? null);
     }
     sets.push('updated_at = ?');
     values.push(new Date().toISOString(), id);
@@ -160,6 +190,26 @@ export class RunStore {
       .prepare('SELECT * FROM runs ORDER BY created_at DESC LIMIT ?')
       .all(limit) as RunRow[];
     return rows.map(toRecord);
+  }
+
+  /** Runs a visitor can see: their own plus the showcase. */
+  listVisible(owner: string, limit = 200): RunRecord[] {
+    const rows = this.db
+      .prepare(
+        'SELECT * FROM runs WHERE owner = ? OR showcase = 1 ORDER BY created_at DESC LIMIT ?',
+      )
+      .all(owner, limit) as RunRow[];
+    return rows.map(toRecord);
+  }
+
+  countActive(owner: string): number {
+    const row = this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM runs
+         WHERE owner = ? AND status IN ('queued', 'running', 'awaiting_approval')`,
+      )
+      .get(owner) as { n: number };
+    return row.n;
   }
 
   withStatus(...statuses: RunStatus[]): RunRecord[] {
