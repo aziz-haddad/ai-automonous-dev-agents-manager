@@ -1,0 +1,30 @@
+{
+  "name": "ai-autonomous-dev-agents-manager",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "npm run build -w @devagents/agent && npm run build -w @devagents/manager",
+    "dev": "npm run dev -w @devagents/manager",
+    "agent": "npm run cli -w @devagents/agent --",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:run": "vitest run",
+    "test:coverage": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.12",
+    "@types/node": "^26.6.12",
+    "@vitest/coverage-v8": "^5.1.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

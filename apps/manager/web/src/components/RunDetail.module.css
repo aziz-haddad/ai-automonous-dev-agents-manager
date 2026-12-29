@@ -1,0 +1,65 @@
+.diff {
+  margin: 0;
+  padding: var(--ant-padding-sm);
+  max-height: 200px;
+  overflow: auto;
+  font-family: var(--ant-font-family-code);
+  font-size: var(--ant-font-size-sm);
+  background: var(--ant-color-fill-tertiary);
+  border-radius: var(--ant-border-radius);
+}
+
+.summary {
+  white-space: pre-wrap;
+  max-height: 240px;
+  overflow: auto;
+}
+
+.console {
+  max-height: 55vh;
+  overflow: auto;
+  padding: var(--ant-padding-sm);
+  font-family: var(--ant-font-family-code);
+  font-size: var(--ant-font-size-sm);
+  background: var(--ant-color-bg-layout);
+  border: 1px solid var(--ant-color-border-secondary);
+  border-radius: var(--ant-border-radius);
+}
+
+.line {
+  display: flex;
+  gap: var(--ant-margin-sm);
+  padding: 2px 0;
+  line-height: 1.5;
+}
+
+.time {
+  flex: none;
+  color: var(--ant-color-text-tertiary);
+}
+
+.text {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.line.phase .text {
+  color: var(--ant-color-primary);
+  font-weight: 600;
+}
+
+.line.tool .text {
+  color: var(--ant-color-text-secondary);
+}
+
+.line.claude .text {
+  color: var(--ant-color-text);
+}
+
+.line.error .text {
+  color: var(--ant-color-error);
+}
+
+.line.log .text {
+  color: var(--ant-color-text-secondary);
+}

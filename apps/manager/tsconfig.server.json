@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "server",
+    "outDir": "dist-server",
+    "types": ["node"],
+    "customConditions": ["development"]
+  },
+  "include": ["server"],
+  "exclude": ["server/**/*.test.ts"]
+}
