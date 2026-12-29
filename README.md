@@ -6,6 +6,18 @@ A web app for running autonomous coding agents. Each agent takes a task (a Jira 
 text spec) for a GitHub repository, works on it with Claude Code inside that repository, runs
 the repository's checks, and opens a pull request.
 
+![Dashboard with agents running, waiting for review and finished](docs/screenshots/dashboard.png)
+
+| Live log of a running agent                                                         | Review before push                                                                                                |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| ![Run detail: steps and Claude Code's live activity](docs/screenshots/run-live.png) | ![Review panel: checks, diff stat, Claude's summary, approve or request changes](docs/screenshots/run-review.png) |
+
+| Starting an agent                                                                              |
+| ---------------------------------------------------------------------------------------------- |
+| ![New agent form: repository, Jira issue or spec, access keys](docs/screenshots/new-agent.png) |
+
+<sub>Screenshots use sample data.</sub>
+
 ## What the manager does
 
 - **Starts agents.** The _New agent_ form asks for:

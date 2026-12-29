@@ -210,7 +210,12 @@ export default function App() {
                   width: 180,
                   render: (d: string) => (
                     <Tooltip title={new Date(d).toLocaleString()}>
-                      {new Date(d).toLocaleString()}
+                      {new Date(d).toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
                     </Tooltip>
                   ),
                 },
